@@ -56,15 +56,15 @@ tr:nth-child(even) td{background:#FAFBFC}
 </head>
 <body>
 <header><div class="in">
-  <div><h1>Painel da Coordenação</h1><div class="s">Avaliação de Transição de Classe · Desbravadores MSC</div></div>
+  <div><h1>Painel da Coordenação</h1><div class="s" id="subt">Avaliação de Transição de Classe · Desbravadores MSC</div></div>
   <div class="act hidden" id="act"><span class="s" id="upd" style="align-self:center"></span>
     <button class="btn lgt" id="btnUpd">Actualizar</button><button class="btn lgt" id="btnSair">Sair</button></div>
 </div></header>
 
 <main>
   <div class="card login" id="vLogin">
-    <h2 style="margin-top:0;color:var(--navy)">Entrar</h2>
-    <p class="muted">Escreva a chave da coordenação (a mesma que definiu como CHAVE_ADMIN no Worker).</p>
+    <h2 style="margin-top:0;color:var(--navy)">Entrar no painel</h2>
+    <p class="muted">Escreva a sua palavra-passe.</p>
     <input id="chave" type="password" style="width:100%" autocomplete="current-password">
     <button class="btn pri" style="width:100%;margin-top:10px" id="btnEntrar">Entrar</button>
     <p class="muted" id="loginErr" style="color:var(--ba)"></p>
@@ -114,7 +114,7 @@ const esc=t=>String(t??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&g
 const COR=Object.fromEntries(CLASSES.map(c=>[c.nome,c.cor]));
 const ORD=CLASSES.map(c=>c.nome);
 let chave=""; try{chave=localStorage.getItem("aval26-chave")||"";}catch(e){}
-let D=[], REL=[], tab="regioes";
+let D=[], REL=[], tab="regioes", REGIAO=null;
 const norm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/[^A-Z0-9]/g,"");
 const kIg=(r,i)=>norm(r)+"|"+norm(i);
 const INS=Object.fromEntries(IGREJAS.map(x=>[kIg(x.r,x.i),x]));
@@ -124,6 +124,7 @@ async function carregar(){
   if(r.status===401) throw new Error("chave");
   if(!r.ok) throw new Error("rede");
   const j=await r.json();
+  REGIAO=j.regiao||null;
   const rows=j.registos.map(x=>({...x, extra:(()=>{try{return JSON.parse(x.dados)}catch(e){return{}}})()}));
   D=rows.filter(x=>x.tipo==="desbravador");
   // um relatório por sessão (o mais recente)
@@ -135,7 +136,7 @@ async function entrar(){
   $("loginErr").textContent="";
   try{ await carregar(); try{localStorage.setItem("aval26-chave",chave);}catch(e){}
     $("vLogin").classList.add("hidden"); $("vPainel").classList.remove("hidden"); $("act").classList.remove("hidden"); filtros(); render(); }
-  catch(e){ $("loginErr").textContent = e.message==="chave" ? "Chave errada." : "Não foi possível ligar ao servidor."; }
+  catch(e){ $("loginErr").textContent = e.message==="chave" ? "Palavra-passe errada." : "Não foi possível ligar ao servidor."; }
 }
 $("btnEntrar").onclick=()=>{ chave=$("chave").value.trim(); entrar(); };
 $("chave").onkeydown=e=>{ if(e.key==="Enter") $("btnEntrar").click(); };
@@ -144,7 +145,9 @@ $("btnUpd").onclick=async()=>{ try{ await carregar(); filtros(); render(); }catc
 
 function filtros(){
   const regs=[...new Set(D.map(x=>x.regiao).concat(REL.map(x=>x.regiao)))].filter(Boolean).sort((a,b)=>a.localeCompare(b,"pt"));
-  const v=$("fReg").value; const regs2=[...new Set(regs.concat(IGREJAS.map(x=>x.r)))].sort((a,b)=>a.localeCompare(b,"pt")); $("fReg").innerHTML='<option value="">Todas</option>'+regs2.map(r=>`<option${r===v?" selected":""}>${esc(r)}</option>`).join("");
+  if(REGIAO){ $("fReg").innerHTML=`<option>${esc(REGIAO)}</option>`; $("fReg").disabled=true; $("subt").textContent="Painel da Região "+REGIAO; }
+  else { $("fReg").disabled=false; }
+  const v=$("fReg").value; const regs2=REGIAO?[]:[...new Set(regs.concat(IGREJAS.map(x=>x.r)))].sort((a,b)=>a.localeCompare(b,"pt")); if(!REGIAO) $("fReg").innerHTML='<option value="">Todas</option>'+regs2.map(r=>`<option${r===v?" selected":""}>${esc(r)}</option>`).join("");
   const c=$("fCla").value; $("fCla").innerHTML='<option value="">Todas</option>'+ORD.map(r=>`<option${r===c?" selected":""}>${r}</option>`).join("");
 }
 ["fReg","fCla","fRes","fEst"].forEach(id=>$(id).onchange=render); $("fTxt").oninput=render;
