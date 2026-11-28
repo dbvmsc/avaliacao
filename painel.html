@@ -52,6 +52,11 @@ tr:nth-child(even) td{background:#FAFBFC}
 .login{max-width:420px;margin:60px auto}
 @media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.cls{grid-template-columns:repeat(3,1fr)}.cert ol{columns:1}}
 @media print{header .act,.flt,.tabs,.noprint{display:none!important}body{background:#fff}.card,.kpi{border:0}.tw{max-height:none;overflow:visible}th{position:static}}
+
+.contagem{padding:10px 16px;text-align:center;font-weight:700;font-size:.92rem;line-height:1.35}
+.contagem .rel{display:inline-block;margin-top:4px;font-size:1.35rem;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.cnt-teste{background:#FFF4D6;color:#6B4200;border-bottom:3px solid #E3A81B}
+.cnt-real{background:#E6F4EA;color:#1E5E2A;border-bottom:3px solid #2E7D32}
 </style>
 </head>
 <body>
@@ -60,6 +65,7 @@ tr:nth-child(even) td{background:#FAFBFC}
   <div class="act hidden" id="act"><span class="s" id="upd" style="align-self:center"></span>
     <button class="btn lgt" id="btnUpd">Actualizar</button><button class="btn lgt" id="btnSair">Sair</button></div>
 </div></header>
+<div id="contagem" class="contagem" role="status"></div>
 
 <main>
   <div class="card login" id="vLogin">
@@ -104,6 +110,23 @@ tr:nth-child(even) td{background:#FAFBFC}
   </div>
 </main>
 
+<script>
+// Início oficial: domingo 29/11/2026 às 08h30 de Angola (07h30 UTC). Antes disso, tudo é teste.
+const INICIO_AVAL = Date.parse("2026-11-29T07:30:00Z");
+function contagem(){
+  const el = document.getElementById("contagem"); if (!el) return;
+  const d = INICIO_AVAL - Date.now();
+  if (d > 0){
+    const t = Math.floor(d/1000), h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60, p = n => String(n).padStart(2,"0");
+    el.className = "contagem cnt-teste";
+    el.innerHTML = `MODO DE TESTE · Às 08h30 de domingo, 29/11, os testes desaparecem e o painel passa a mostrar só as avaliações oficiais.<br><span class="rel">Faltam ${h>=24?Math.floor(h/24)+"d ":""}${p(h%24)}:${p(m)}:${p(s)}</span>`;
+  } else {
+    el.className = "contagem cnt-real";
+    el.innerHTML = `AVALIAÇÃO OFICIAL · O painel mostra só o que foi registado a partir das 08h30 de 29/11.`;
+  }
+}
+contagem(); setInterval(contagem, 1000);
+</script>
 <script src="config.js"></script>
 <script src="classes.js"></script>
 <script src="inscritos.js"></script>
