@@ -88,6 +88,11 @@ input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--gold);ou
   #print th{background:#e8edf3}
   @page{size:A4 landscape;margin:12mm}
 }
+
+.contagem{padding:10px 16px;text-align:center;font-weight:700;font-size:.92rem;line-height:1.35}
+.contagem .rel{display:inline-block;margin-top:4px;font-size:1.35rem;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.cnt-teste{background:#FFF4D6;color:#6B4200;border-bottom:3px solid #E3A81B}
+.cnt-real{background:#E6F4EA;color:#1E5E2A;border-bottom:3px solid #2E7D32}
 </style>
 </head>
 <body>
@@ -96,6 +101,7 @@ input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--gold);ou
   <div class="s">Desbravadores MSC · relatório do avaliador</div>
   <div class="net" id="net"><span class="dot"></span><span id="netTxt">A verificar ligação…</span><button id="btnSync" type="button">Enviar agora</button></div>
 </header>
+<div id="contagem" class="contagem" role="status"></div>
 
 <main>
   <div id="cfgWarn" class="banner hidden">Falta configurar o endereço do servidor (config.js). Os dados ficam guardados neste telemóvel até lá.</div>
@@ -190,6 +196,23 @@ input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--gold);ou
 <div class="toast hidden" id="toast" role="status"></div>
 <div id="print"></div>
 
+<script>
+// Início oficial: domingo 29/11/2026 às 08h30 de Angola (07h30 UTC). Antes disso, tudo é teste.
+const INICIO_AVAL = Date.parse("2026-11-29T07:30:00Z");
+function contagem(){
+  const el = document.getElementById("contagem"); if (!el) return;
+  const d = INICIO_AVAL - Date.now();
+  if (d > 0){
+    const t = Math.floor(d/1000), h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60, p = n => String(n).padStart(2,"0");
+    el.className = "contagem cnt-teste";
+    el.innerHTML = `MODO DE TESTE · Tudo o que registar agora será eliminado às 08h30 de domingo, 29/11.<br><span class="rel">Faltam ${h>=24?Math.floor(h/24)+"d ":""}${p(h%24)}:${p(m)}:${p(s)}</span>`;
+  } else {
+    el.className = "contagem cnt-real";
+    el.innerHTML = `AVALIAÇÃO OFICIAL · Desde as 08h30 de 29/11, tudo o que registar conta para os resultados. Não faça testes.`;
+  }
+}
+contagem(); setInterval(contagem, 1000);
+</script>
 <script src="config.js"></script>
 <script src="classes.js"></script>
 <script src="inscritos.js"></script>
@@ -280,7 +303,8 @@ $("btnNovaSess").onclick = () => {
 };
 
 /* ---------- lista ---------- */
-const desta = () => recs.filter(r => r.tipo==="desbravador" && !r.apagado && sess && r.sessaoId===chaveSess(sess));
+const ehTeste = r => Date.now() >= INICIO_AVAL && (r.atualizado||"") < "2026-11-29T07:30:00";
+const desta = () => recs.filter(r => r.tipo==="desbravador" && !r.apagado && !ehTeste(r) && sess && r.sessaoId===chaveSess(sess));
 function renderList(){
   if (!sess) return;
   $("sessTit").textContent = sess.clube;
