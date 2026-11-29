@@ -56,6 +56,8 @@ tr:nth-child(even) td{background:#FAFBFC}
 .contagem{padding:10px 16px;text-align:center;font-weight:700;font-size:.92rem;line-height:1.35}
 .contagem .rel{display:inline-block;margin-top:4px;font-size:1.35rem;font-variant-numeric:tabular-nums;letter-spacing:.5px}
 .cnt-teste{background:#FFF4D6;color:#6B4200;border-bottom:3px solid #E3A81B}
+.cnt-papel{background:#E8F0FB;color:#14304F;border-bottom:3px solid #14304F}
+.cnt-fechado{background:#FDECEA;color:#8A1F17;border-bottom:3px solid #B3312A}
 .cnt-real{background:#E6F4EA;color:#1E5E2A;border-bottom:3px solid #2E7D32}
 </style>
 </head>
@@ -111,19 +113,22 @@ tr:nth-child(even) td{background:#FAFBFC}
 </main>
 
 <script>
-// Início oficial: domingo 29/11/2026 às 08h30 de Angola (07h30 UTC). Antes disso, tudo é teste.
+// Fases (horas UTC; Angola = UTC+1):
+//  até 29/11 08h30 = teste · 29/11 08h30–23h59 = avaliação oficial (registo livre)
+//  30/11 00h00 – 2/12 23h59 = só com palavra-passe do regional · depois = link fechado
 const INICIO_AVAL = Date.parse("2026-11-29T07:30:00Z");
+const FIM_DIA     = Date.parse("2026-11-29T23:00:00Z");
+const FECHO_LINK  = Date.parse("2026-12-02T23:00:00Z");
+function falta(ms){ const t=Math.floor(ms/1000), d=Math.floor(t/86400), h=Math.floor(t%86400/3600), m=Math.floor(t%3600/60), s=t%60, p=n=>String(n).padStart(2,"0");
+  return (d? d+(d>1?" dias ":" dia ") : "")+p(h)+":"+p(m)+":"+p(s); }
 function contagem(){
   const el = document.getElementById("contagem"); if (!el) return;
-  const d = INICIO_AVAL - Date.now();
-  if (d > 0){
-    const t = Math.floor(d/1000), h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60, p = n => String(n).padStart(2,"0");
-    el.className = "contagem cnt-teste";
-    el.innerHTML = `MODO DE TESTE · Às 08h30 de domingo, 29/11, os testes desaparecem e o painel passa a mostrar só as avaliações oficiais.<br><span class="rel">Faltam ${h>=24?Math.floor(h/24)+"d ":""}${p(h%24)}:${p(m)}:${p(s)}</span>`;
-  } else {
-    el.className = "contagem cnt-real";
-    el.innerHTML = `AVALIAÇÃO OFICIAL · O painel mostra só o que foi registado a partir das 08h30 de 29/11.`;
-  }
+  const n = Date.now(); let cls, html;
+  if (n < INICIO_AVAL){ cls="cnt-teste"; html=`MODO DE TESTE · Às 08h30 de domingo, 29/11, os testes desaparecem e o painel passa a mostrar só as avaliações oficiais.<br><span class="rel">Faltam ${falta(INICIO_AVAL-n)}</span>`; }
+  else if (n < FIM_DIA){ cls="cnt-real"; html=`AVALIAÇÃO OFICIAL · À meia-noite, o registo sem palavra-passe fecha.<br><span class="rel">Registo livre fecha em ${falta(FIM_DIA-n)}</span>`; }
+  else if (n < FECHO_LINK){ cls="cnt-papel"; html=`PAUTAS EM PAPEL · Os regionais transcrevem com a sua palavra-passe. O link fecha na quarta-feira, 2/12, às 23h59.<br><span class="rel">O link fecha em ${falta(FECHO_LINK-n)}</span>`; }
+  else { cls="cnt-fechado"; html=`LINK FECHADO · Prazo terminado (2/12, 23h59). Só a coordenação da Missão pode registar.`; }
+  el.className = "contagem "+cls; el.innerHTML = html;
 }
 contagem(); setInterval(contagem, 1000);
 </script>
@@ -151,7 +156,7 @@ async function carregar(){
   const rows=j.registos.map(x=>({...x, extra:(()=>{try{return JSON.parse(x.dados)}catch(e){return{}}})()}));
   D=rows.filter(x=>x.tipo==="desbravador");
   // um relatório por sessão (o mais recente)
-  const m={}; rows.filter(x=>x.tipo==="relatorio").forEach(x=>{ if(!m[x.sessao_id]||m[x.sessao_id].atualizado<x.atualizado) m[x.sessao_id]=x; });
+  const m={}; rows.filter(x=>x.tipo==="relatorio").forEach(x=>{ if(!m[x.id]||m[x.id].atualizado<x.atualizado) m[x.id]=x; });
   REL=Object.values(m);
   $("upd").textContent="Actualizado às "+new Date().toLocaleTimeString("pt-PT",{hour:"2-digit",minute:"2-digit"});
 }
@@ -217,9 +222,9 @@ function renderClubes(L,rel){
   const g={};
   IGREJAS.filter(x=>(!R||x.r===R) && x.n.some(v=>v>0)).forEach(x=>{ g[kIg(x.r,x.i)]={regiao:x.r,igreja:x.i,clube:x.c.join(" / "),ins:x.n,c:{}}; });
   L.forEach(x=>{ const k=kClube(x); g[k]=g[k]||{regiao:x.regiao,igreja:x.igreja,clube:x.clube,ins:null,c:{},fora:true}; const o=g[k];
-    o.clube=o.clube||x.clube; o.avaliador=x.avaliador; o.telefone=x.telefone;
+    o.clube=o.clube||x.clube; o.av=o.av||{}; const ka=(x.avaliador||"?").trim(); o.av[ka]=o.av[ka]||{n:0,tel:x.telefone}; o.av[ka].n++;
     o.c[x.classe]=o.c[x.classe]||[0,0]; o.c[x.classe][0]++; if(x.resultado==="Transita") o.c[x.classe][1]++; });
-  rel.forEach(x=>{ const k=kClube(x); if(g[k]){ g[k].rel=x; g[k].avaliador=g[k].avaliador||x.avaliador; g[k].telefone=g[k].telefone||x.telefone; } });
+  rel.forEach(x=>{ const k=kClube(x); if(g[k]){ g[k].rel=x; g[k].av=g[k].av||{}; const ka=(x.avaliador||"?").trim(); g[k].av[ka]=g[k].av[ka]||{n:0,tel:x.telefone}; } });
   let rows=Object.entries(g).map(([k,o])=>({...o,est:estadoIg(k,L,relK)}));
   if(E) rows=rows.filter(o=>o.est===E);
   if(t) rows=rows.filter(o=>(o.igreja+" "+o.clube).toLowerCase().includes(t));
@@ -230,7 +235,7 @@ function renderClubes(L,rel){
   $("tClubes").innerHTML=`<div class="tw"><table><tr><th>Região</th><th>Igreja · Clube</th>${ORD.map(c=>`<th title="transitam / avaliados / inscritos"><span class="dotc" style="--c:${COR[c]}"></span>${c.slice(0,4)}.</th>`).join("")}<th>Total</th><th>Estado</th><th>Avaliador</th></tr>`+
    rows.map(o=>{ const t=Object.values(o.c).reduce((s,v)=>[s[0]+v[0],s[1]+v[1]],[0,0]), ti=o.ins?o.ins.reduce((a,b)=>a+b,0):"?";
      return `<tr><td>${esc(o.regiao)}</td><td><b>${esc(o.igreja)}</b>${o.fora?' <span class="muted">(fora da lista)</span>':""}<div class="muted">${esc(o.clube)}</div></td>${ORD.map((c,i)=>`<td>${o.c[c]?o.c[c][1]+"/"+o.c[c][0]:"–"}<span class="muted">/${o.ins?o.ins[i]:"?"}</span></td>`).join("")}<td><b>${t[1]}/${t[0]}</b><span class="muted">/${ti}</span></td>
-     <td><span class="pill ${pill[o.est]}">${o.est}</span>${o.rel&&o.rel.extra.obs?`<div class="muted">${esc(o.rel.extra.obs)}</div>`:""}</td><td>${esc(o.avaliador||"")}<div class="muted">${esc(o.telefone||"")}</div></td></tr>`; }).join("")+`</table></div><p class="muted">Cada célula: transitam / avaliados / inscritos. "Sem dados" = igreja com inscritos de quem ainda não chegou nada.</p>`;
+     <td><span class="pill ${pill[o.est]}">${o.est}</span>${o.rel&&o.rel.extra.obs?`<div class="muted">${esc(o.rel.extra.obs)}</div>`:""}</td><td>${Object.entries(o.av||{}).map(([n,a])=>`<div>${esc(n)} <span class="muted">(${a.n})</span></div><div class="muted">${esc(a.tel||"")}</div>`).join("")}</td></tr>`; }).join("")+`</table></div><p class="muted">Cada célula: transitam / avaliados / inscritos. "Sem dados" = igreja com inscritos de quem ainda não chegou nada.</p>`;
 }
 function renderCert(L){
   const T=L.filter(x=>x.resultado==="Transita"); if(!T.length){ $("tCert").innerHTML='<p class="muted">Ainda não há Desbravadores aprovados com estes filtros.</p>'; return; }

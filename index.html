@@ -92,6 +92,8 @@ input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--gold);ou
 .contagem{padding:10px 16px;text-align:center;font-weight:700;font-size:.92rem;line-height:1.35}
 .contagem .rel{display:inline-block;margin-top:4px;font-size:1.35rem;font-variant-numeric:tabular-nums;letter-spacing:.5px}
 .cnt-teste{background:#FFF4D6;color:#6B4200;border-bottom:3px solid #E3A81B}
+.cnt-papel{background:#E8F0FB;color:#14304F;border-bottom:3px solid #14304F}
+.cnt-fechado{background:#FDECEA;color:#8A1F17;border-bottom:3px solid #B3312A}
 .cnt-real{background:#E6F4EA;color:#1E5E2A;border-bottom:3px solid #2E7D32}
 </style>
 </head>
@@ -123,6 +125,8 @@ input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--gold);ou
       <div><label for="fTel">Telefone do avaliador</label><input id="fTel" type="tel" inputmode="tel" autocomplete="tel"></div>
     </div>
     <label for="fAval">Nome do avaliador</label><input id="fAval" autocomplete="name">
+    <label for="fChaveEnv">Palavra-passe do regional <span style="font-weight:400;color:var(--mut)">(só para transcrever pautas em papel depois do dia 29/11)</span></label>
+    <input id="fChaveEnv" type="password" autocomplete="off" placeholder="Deixe em branco se avaliou no dia">
         <button class="btn pri full" style="margin-top:14px" id="btnSessOk" type="button">Começar a avaliar</button>
   </section>
 
@@ -197,19 +201,22 @@ input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--gold);ou
 <div id="print"></div>
 
 <script>
-// Início oficial: domingo 29/11/2026 às 08h30 de Angola (07h30 UTC). Antes disso, tudo é teste.
+// Fases (horas UTC; Angola = UTC+1):
+//  até 29/11 08h30 = teste · 29/11 08h30–23h59 = avaliação oficial (registo livre)
+//  30/11 00h00 – 2/12 23h59 = só com palavra-passe do regional · depois = link fechado
 const INICIO_AVAL = Date.parse("2026-11-29T07:30:00Z");
+const FIM_DIA     = Date.parse("2026-11-29T23:00:00Z");
+const FECHO_LINK  = Date.parse("2026-12-02T23:00:00Z");
+function falta(ms){ const t=Math.floor(ms/1000), d=Math.floor(t/86400), h=Math.floor(t%86400/3600), m=Math.floor(t%3600/60), s=t%60, p=n=>String(n).padStart(2,"0");
+  return (d? d+(d>1?" dias ":" dia ") : "")+p(h)+":"+p(m)+":"+p(s); }
 function contagem(){
   const el = document.getElementById("contagem"); if (!el) return;
-  const d = INICIO_AVAL - Date.now();
-  if (d > 0){
-    const t = Math.floor(d/1000), h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60, p = n => String(n).padStart(2,"0");
-    el.className = "contagem cnt-teste";
-    el.innerHTML = `MODO DE TESTE · Tudo o que registar agora será eliminado às 08h30 de domingo, 29/11.<br><span class="rel">Faltam ${h>=24?Math.floor(h/24)+"d ":""}${p(h%24)}:${p(m)}:${p(s)}</span>`;
-  } else {
-    el.className = "contagem cnt-real";
-    el.innerHTML = `AVALIAÇÃO OFICIAL · Desde as 08h30 de 29/11, tudo o que registar conta para os resultados. Não faça testes.`;
-  }
+  const n = Date.now(); let cls, html;
+  if (n < INICIO_AVAL){ cls="cnt-teste"; html=`MODO DE TESTE · Tudo o que registar agora será eliminado às 08h30 de domingo, 29/11.<br><span class="rel">Faltam ${falta(INICIO_AVAL-n)}</span>`; }
+  else if (n < FIM_DIA){ cls="cnt-real"; html=`AVALIAÇÃO OFICIAL · Tudo o que registar conta para os resultados. À meia-noite, o registo sem palavra-passe fecha.<br><span class="rel">Registo livre fecha em ${falta(FIM_DIA-n)}</span>`; }
+  else if (n < FECHO_LINK){ cls="cnt-papel"; html=`PAUTAS EM PAPEL · Só com a palavra-passe do regional (em «Dados da sessão»). O link fecha na quarta-feira, 2/12, às 23h59.<br><span class="rel">O link fecha em ${falta(FECHO_LINK-n)}</span>`; }
+  else { cls="cnt-fechado"; html=`LINK FECHADO · O prazo terminou na quarta-feira, 2/12, às 23h59. Só a coordenação da Missão pode registar.`; }
+  el.className = "contagem "+cls; el.innerHTML = html;
 }
 contagem(); setInterval(contagem, 1000);
 </script>
@@ -230,6 +237,8 @@ let ed = null;           // registo em edição
 const apiOk = typeof API_URL==="string" && !/SEU-NOME/.test(API_URL);
 
 /* ---------- utilitários ---------- */
+const lerChaveEnv = () => { try { return localStorage.getItem("aval26-chave-env") || ""; } catch(e){ return ""; } };
+const gravarChaveEnv = v => { try { localStorage.setItem("aval26-chave-env", v); } catch(e){} const f=document.getElementById("fChaveEnv"); if (f) f.value = v; };
 let tT; function toast(t){ const e=$("toast"); e.textContent=t; e.classList.remove("hidden"); clearTimeout(tT); tT=setTimeout(()=>e.classList.add("hidden"),2800); }
 function show(v){ ["vSess","vList","vForm"].forEach(x=>$(x).classList.toggle("hidden",x!==v)); $("foot").classList.toggle("hidden",v!=="vForm"); window.scrollTo(0,0); }
 const chaveSess = s => [s.regiao,s.clube,s.data].map(x=>(x||"").trim().toLowerCase()).join("|");
@@ -280,6 +289,8 @@ function sugerirClube(forcar){
 })();
 $("fRegiao").onchange = () => { encherIgrejas($("fRegiao").value, ""); $("fClube").value=""; sugerirClube(true); };
 $("fIgreja").onchange = () => { const o=$("fIgreja").value===OUTRA; $("fIgrejaOutra").classList.toggle("hidden",!o); if(o){ $("fClube").value=""; $("fIgrejaOutra").focus(); } sugerirClube(true); };
+$("fChaveEnv").value = lerChaveEnv();
+$("fChaveEnv").addEventListener("change", e => gravarChaveEnv(e.target.value.trim()));
 $("btnSessOk").onclick = () => {
   const s = {regiao:$("fRegiao").value.trim(), distrito:$("fDistrito").value.trim(), igreja:igrejaEscolhida(),
     clube:$("fClube").value.trim(), data:$("fData").value, avaliador:$("fAval").value.trim(), telefone:$("fTel").value.trim()};
@@ -303,7 +314,7 @@ $("btnNovaSess").onclick = () => {
 };
 
 /* ---------- lista ---------- */
-const ehTeste = r => Date.now() >= INICIO_AVAL && (r.atualizado||"") < "2026-11-29T07:30:00";
+const ehTeste = r => { const a = r.atualizado||""; return Date.now() >= INICIO_AVAL && a >= "2026-11-27" && a < "2026-11-29T07:30:00"; };
 const desta = () => recs.filter(r => r.tipo==="desbravador" && !r.apagado && !ehTeste(r) && sess && r.sessaoId===chaveSess(sess));
 function renderList(){
   if (!sess) return;
@@ -422,7 +433,7 @@ $("btnApagar").onclick = () => {
 $("btnFechar").onclick = () => {
   const L = desta();
   if (!L.length){ toast("Ainda não avaliou nenhum Desbravador."); return; }
-  const id = "rel-"+chaveSess(sess);
+  const id = "rel-"+chaveSess(sess)+"|"+((sess.telefone||"").replace(/\D/g,"")||(sess.avaliador||"").trim().toLowerCase());
   const porClasse = {}; L.forEach(r=>{ const k=r.classe; porClasse[k]=porClasse[k]||{avaliados:0,transitam:0}; porClasse[k].avaliados++; if(r.resultado==="Transita") porClasse[k].transitam++; });
   const rel = {id, tipo:"relatorio", sessao:{...sess}, sessaoId:chaveSess(sess), director:$("fDir").value.trim(), regional:$("fReg2").value.trim(),
     obs:$("fObsG").value.trim(), avaliados:L.length, transitam:L.filter(r=>r.resultado==="Transita").length, porClasse,
@@ -455,18 +466,25 @@ async function sincronizar(manual){
   estadoRede();
   if (aEnviar || !apiOk || !navigator.onLine) { if(manual && !apiOk) toast("Servidor por configurar."); return; }
   const pend = recs.filter(r=>!r.enviado); if (!pend.length) return;
-  aEnviar = true;
+  aEnviar = true; let recus = 0, chaveErrada = false;
   try {
     for (let i=0;i<pend.length;i+=50){
       const lote = pend.slice(i,i+50).map(({enviado,...r})=>r);
-      const res = await fetch(API_URL+"/api/registos",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({registos:lote})});
+      const h = {"Content-Type":"application/json"}; const ck = lerChaveEnv(); if (ck) h["X-Chave"] = ck;
+      const res = await fetch(API_URL+"/api/registos",{method:"POST",headers:h,body:JSON.stringify({registos:lote})});
       if (!res.ok) throw new Error("HTTP "+res.status);
       const j = await res.json();
       const ok = new Set(j.ids||[]);
       recs.forEach(r=>{ if (ok.has(r.id) && lote.find(l=>l.id===r.id && l.atualizado===r.atualizado)) r.enviado=true; });
       gravar(K_RECS, recs);
+      if (j.recusados) recus += j.recusados;
+      if (j.chave_valida === false) chaveErrada = true;
     }
-    if (manual) toast("Tudo enviado.");
+    if (recus){
+      const msg = chaveErrada ? "Palavra-passe errada ou de outra região." : recus+" registo(s) não aceite(s): é precisa a palavra-passe do regional desta região.";
+      if (manual){ const nova = prompt(msg+"\n\nEscreva a palavra-passe do regional desta região:", ""); if (nova){ gravarChaveEnv(nova.trim()); setTimeout(()=>sincronizar(true), 100); } }
+      else toast(msg);
+    } else if (manual) toast("Tudo enviado.");
   } catch(e){ if (manual) toast("Não foi possível enviar agora. Tentará de novo."); }
   finally { aEnviar=false; estadoRede(); if (!$("vList").classList.contains("hidden")) renderList(); }
 }
