@@ -50,6 +50,11 @@ tr:nth-child(even) td{background:#FAFBFC}
 .cert h4{margin:10px 0 4px;font-size:.9rem;color:var(--c)}
 .cert ol{margin:0 0 6px;padding-left:22px;columns:2;font-size:.9rem}
 .login{max-width:420px;margin:60px auto}
+.rg{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.rc{border:1px solid var(--line);border-radius:14px;padding:14px;border-top:5px solid var(--c,var(--navy));display:flex;flex-direction:column;gap:8px}
+.rc h3{margin:0;font-size:1rem;color:var(--navy)}.rc p{margin:0}.rc .btn{width:100%}
+.rc .btn.pri{background:var(--navy);color:#fff}
+.btn.mini{padding:5px 10px;font-size:.8rem;border-radius:8px}
 @media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.cls{grid-template-columns:repeat(3,1fr)}.cert ol{columns:1}}
 @media print{header .act,.flt,.tabs,.noprint{display:none!important}body{background:#fff}.card,.kpi{border:0}.tw{max-height:none;overflow:visible}th{position:static}}
 
@@ -91,6 +96,7 @@ tr:nth-child(even) td{background:#FAFBFC}
     <div class="card">
       <div class="flt">
         <div><label for="fReg">Região</label><select id="fReg"></select></div>
+        <div><label for="fIg">Igreja</label><select id="fIg"></select></div>
         <div><label for="fCla">Classe</label><select id="fCla"></select></div>
         <div><label for="fEst">Estado da igreja</label><select id="fEst"><option value="">Todas</option><option>Sem dados</option><option>Em curso</option><option>Fechado</option></select></div>
         <div><label for="fRes">Resultado</label><select id="fRes"><option value="">Todos</option><option>Transita</option><option>Não transita</option></select></div>
@@ -104,11 +110,13 @@ tr:nth-child(even) td{background:#FAFBFC}
       <button role="tab" aria-selected="false" data-t="clubes">Por igreja</button>
       <button role="tab" aria-selected="false" data-t="cert">Lista para certificados</button>
       <button role="tab" aria-selected="false" data-t="todos">Todos os registos</button>
+      <button role="tab" aria-selected="false" data-t="rel">Relatórios (PDF)</button>
     </div>
     <div class="card" id="tRegioes"></div>
     <div class="card hidden" id="tClubes"></div>
     <div class="card cert hidden" id="tCert"></div>
     <div class="card hidden" id="tTodos"></div>
+    <div class="card hidden" id="tRel"></div>
   </div>
 </main>
 
@@ -135,6 +143,7 @@ contagem(); setInterval(contagem, 1000);
 <script src="config.js"></script>
 <script src="classes.js"></script>
 <script src="inscritos.js"></script>
+<script src="relatorios.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const fmt=n=>(n==null||isNaN(n))?"–":String(Math.round(n*10)/10).replace(".",",");
@@ -176,23 +185,33 @@ function filtros(){
   if(REGIAO){ $("fReg").innerHTML=`<option>${esc(REGIAO)}</option>`; $("fReg").disabled=true; $("subt").textContent="Painel da Região "+REGIAO; }
   else { $("fReg").disabled=false; }
   const v=$("fReg").value; const regs2=REGIAO?[]:[...new Set(regs.concat(IGREJAS.map(x=>x.r)))].sort((a,b)=>a.localeCompare(b,"pt")); if(!REGIAO) $("fReg").innerHTML='<option value="">Todas</option>'+regs2.map(r=>`<option${r===v?" selected":""}>${esc(r)}</option>`).join("");
+  encherIg();
   const c=$("fCla").value; $("fCla").innerHTML='<option value="">Todas</option>'+ORD.map(r=>`<option${r===c?" selected":""}>${r}</option>`).join("");
 }
-["fReg","fCla","fRes","fEst"].forEach(id=>$(id).onchange=render); $("fTxt").oninput=render;
+function encherIg(){
+  const R=$("fReg").value, v=$("fIg").value, m={};
+  IGREJAS.filter(x=>(!R||x.r===R)&&x.n.some(n=>n>0)).forEach(x=>m[kIg(x.r,x.i)]={r:x.r,i:x.i});
+  D.filter(x=>!R||x.regiao===R).forEach(x=>{ const k=kClube(x); m[k]=m[k]||{r:x.regiao,i:x.igreja}; });
+  const L=Object.entries(m).sort((a,b)=>(a[1].r||"").localeCompare(b[1].r||"","pt")||(a[1].i||"").localeCompare(b[1].i||"","pt"));
+  $("fIg").innerHTML='<option value="">Todas</option>'+L.map(([k,o])=>`<option value="${esc(k)}"${k===v?" selected":""}>${esc(o.i)}${R?"":" · "+esc(o.r)}</option>`).join("");
+}
+const igSel=()=>{ const k=$("fIg").value; if(!k) return null; const x=IGREJAS.find(y=>kIg(y.r,y.i)===k)||D.find(y=>kClube(y)===k); return x?{r:x.r||x.regiao,i:x.i||x.igreja,k}:null; };
+$("fReg").onchange=()=>{ $("fIg").value=""; encherIg(); render(); };
+["fIg","fCla","fRes","fEst"].forEach(id=>$(id).onchange=render); $("fTxt").oninput=render;
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{ tab=b.dataset.t; document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b)); render(); });
 
 function sel(){
-  const r=$("fReg").value,c=$("fCla").value,s=$("fRes").value,t=$("fTxt").value.trim().toLowerCase();
-  return D.filter(x=>(!r||x.regiao===r)&&(!c||x.classe===c)&&(!s||x.resultado===s)&&(!t||(x.nome+" "+x.clube+" "+x.igreja).toLowerCase().includes(t)));
+  const r=$("fReg").value,c=$("fCla").value,s=$("fRes").value,t=$("fTxt").value.trim().toLowerCase(),ig=$("fIg").value;
+  return D.filter(x=>(!r||x.regiao===r)&&(!ig||kClube(x)===ig)&&(!c||x.classe===c)&&(!s||x.resultado===s)&&(!t||(x.nome+" "+x.clube+" "+x.igreja).toLowerCase().includes(t)));
 }
 const kClube=x=>kIg(x.regiao,x.igreja);
 
 function render(){
   const L=sel(); const r=$("fReg").value;
-  const rel=REL.filter(x=>!r||x.regiao===r);
+  const igk=$("fIg").value; const rel=REL.filter(x=>(!r||x.regiao===r)&&(!igk||kClube(x)===igk));
   const ok=L.filter(x=>x.resultado==="Transita").length;
   const cla=$("fCla").value, ci=ORD.indexOf(cla);
-  const IGR=IGREJAS.filter(x=>(!r||x.r===r));
+  const IGR=IGREJAS.filter(x=>(!r||x.r===r)&&(!igk||kIg(x.r,x.i)===igk));
   const insTot=IGR.reduce((s,x)=>s+(ci>=0?x.n[ci]:x.n.reduce((a,b)=>a+b,0)),0);
   const comIns=IGR.filter(x=>x.n.some(v=>v>0)).length;
   $("kClubes").textContent=new Set(L.map(kClube)).size+" / "+comIns; $("kClubesL").textContent="igrejas com dados / com inscritos";
@@ -201,8 +220,8 @@ function render(){
   $("kOk").textContent=ok; $("kPct").textContent=L.length?Math.round(ok/L.length*100)+"%":"–";
   $("porClasse").innerHTML=ORD.map((c,i)=>{ const A=L.filter(x=>x.classe===c), o=A.filter(x=>x.resultado==="Transita").length, p=A.length?Math.round(o/A.length*100):0, ni=IGR.reduce((s,x)=>s+x.n[i],0);
     return `<div class="cl${c==="Guia"?" guia":""}" style="--c:${c==="Guia"?"#E8B33C":COR[c]}"><div class="n">${c}</div><div class="v">${o}/${A.length}</div><div class="p">${A.length?p+"% transitam":"sem dados"} · ${ni} inscritos</div><div class="bar"><i style="width:${p}%"></i></div></div>`; }).join("");
-  $("tRegioes").classList.toggle("hidden",tab!=="regioes"); $("tClubes").classList.toggle("hidden",tab!=="clubes"); $("tCert").classList.toggle("hidden",tab!=="cert"); $("tTodos").classList.toggle("hidden",tab!=="todos");
-  if(tab==="regioes") renderRegioes(L,rel); else if(tab==="clubes") renderClubes(L,rel); else if(tab==="cert") renderCert(L); else renderTodos(L);
+  $("tRegioes").classList.toggle("hidden",tab!=="regioes"); $("tClubes").classList.toggle("hidden",tab!=="clubes"); $("tCert").classList.toggle("hidden",tab!=="cert"); $("tTodos").classList.toggle("hidden",tab!=="todos"); $("tRel").classList.toggle("hidden",tab!=="rel");
+  if(tab==="regioes") renderRegioes(L,rel); else if(tab==="clubes") renderClubes(L,rel); else if(tab==="cert") renderCert(L); else if(tab==="rel") renderRel(L); else renderTodos(L);
 }
 function estadoIg(k,L,relK){ return relK.has(k)?"Fechado":(L.some(x=>kClube(x)===k)?"Em curso":"Sem dados"); }
 function renderRegioes(L,rel){
@@ -220,7 +239,8 @@ function renderRegioes(L,rel){
 function renderClubes(L,rel){
   const relK=new Set(rel.map(kClube)), R=$("fReg").value, E=$("fEst").value, t=$("fTxt").value.trim().toLowerCase();
   const g={};
-  IGREJAS.filter(x=>(!R||x.r===R) && x.n.some(v=>v>0)).forEach(x=>{ g[kIg(x.r,x.i)]={regiao:x.r,igreja:x.i,clube:x.c.join(" / "),ins:x.n,c:{}}; });
+  const IGK=$("fIg").value;
+  IGREJAS.filter(x=>(!R||x.r===R) && (!IGK||kIg(x.r,x.i)===IGK) && x.n.some(v=>v>0)).forEach(x=>{ g[kIg(x.r,x.i)]={regiao:x.r,igreja:x.i,clube:x.c.join(" / "),ins:x.n,c:{}}; });
   L.forEach(x=>{ const k=kClube(x); g[k]=g[k]||{regiao:x.regiao,igreja:x.igreja,clube:x.clube,ins:null,c:{},fora:true}; const o=g[k];
     o.clube=o.clube||x.clube; o.av=o.av||{}; const ka=(x.avaliador||"?").trim(); o.av[ka]=o.av[ka]||{n:0,tel:x.telefone}; o.av[ka].n++;
     o.c[x.classe]=o.c[x.classe]||[0,0]; o.c[x.classe][0]++; if(x.resultado==="Transita") o.c[x.classe][1]++; });
@@ -232,10 +252,30 @@ function renderClubes(L,rel){
   rows.sort((a,b)=>(a.regiao||"").localeCompare(b.regiao||"","pt")||ordE[a.est]-ordE[b.est]||(a.igreja||"").localeCompare(b.igreja||"","pt"));
   if(!rows.length){ $("tClubes").innerHTML='<p class="muted">Nada a mostrar com estes filtros.</p>'; return; }
   const pill={"Fechado":"p-ok","Em curso":"p-mid","Sem dados":"p-ba"};
-  $("tClubes").innerHTML=`<div class="tw"><table><tr><th>Região</th><th>Igreja · Clube</th>${ORD.map(c=>`<th title="transitam / avaliados / inscritos"><span class="dotc" style="--c:${COR[c]}"></span>${c.slice(0,4)}.</th>`).join("")}<th>Total</th><th>Estado</th><th>Avaliador</th></tr>`+
+  $("tClubes").innerHTML=`<div class="tw"><table><tr><th>Região</th><th>Igreja · Clube</th>${ORD.map(c=>`<th title="transitam / avaliados / inscritos"><span class="dotc" style="--c:${COR[c]}"></span>${c.slice(0,4)}.</th>`).join("")}<th>Total</th><th>Estado</th><th>Avaliador</th><th class="noprint">Relatório</th></tr>`+
    rows.map(o=>{ const t=Object.values(o.c).reduce((s,v)=>[s[0]+v[0],s[1]+v[1]],[0,0]), ti=o.ins?o.ins.reduce((a,b)=>a+b,0):"?";
      return `<tr><td>${esc(o.regiao)}</td><td><b>${esc(o.igreja)}</b>${o.fora?' <span class="muted">(fora da lista)</span>':""}<div class="muted">${esc(o.clube)}</div></td>${ORD.map((c,i)=>`<td>${o.c[c]?o.c[c][1]+"/"+o.c[c][0]:"–"}<span class="muted">/${o.ins?o.ins[i]:"?"}</span></td>`).join("")}<td><b>${t[1]}/${t[0]}</b><span class="muted">/${ti}</span></td>
-     <td><span class="pill ${pill[o.est]}">${o.est}</span>${o.rel&&o.rel.extra.obs?`<div class="muted">${esc(o.rel.extra.obs)}</div>`:""}</td><td>${Object.entries(o.av||{}).map(([n,a])=>`<div>${esc(n)} <span class="muted">(${a.n})</span></div><div class="muted">${esc(a.tel||"")}</div>`).join("")}</td></tr>`; }).join("")+`</table></div><p class="muted">Cada célula: transitam / avaliados / inscritos. "Sem dados" = igreja com inscritos de quem ainda não chegou nada.</p>`;
+     <td><span class="pill ${pill[o.est]}">${o.est}</span>${o.rel&&o.rel.extra.obs?`<div class="muted">${esc(o.rel.extra.obs)}</div>`:""}</td><td>${Object.entries(o.av||{}).map(([n,a])=>`<div>${esc(n)} <span class="muted">(${a.n})</span></div><div class="muted">${esc(a.tel||"")}</div>`).join("")}</td><td class="noprint">${t[0]?`<button class="btn sec mini" data-rr="${esc(o.regiao)}" data-ri="${esc(o.igreja)}">PDF</button>`:""}</td></tr>`; }).join("")+`</table></div><p class="muted">Cada célula: transitam / avaliados / inscritos. "Sem dados" = igreja com inscritos de quem ainda não chegou nada.</p>`;
+}
+$("tClubes").addEventListener("click",e=>{ const b=e.target.closest("[data-rr]"); if(b) relatorioIgreja(b.dataset.rr,b.dataset.ri); });
+function renderRel(L){
+  const R=$("fReg").value, I=igSel(), nome=(I?I.i:R?"regiao-"+R:"missao").toLowerCase().replace(/[^a-z0-9]+/g,"-");
+  const card=(c,t,p,b)=>`<div class="rc" style="--c:${c}"><h3>${t}</h3><p class="muted">${p}</p>${b}</div>`;
+  let h='<p class="muted" style="margin-top:0">Os relatórios abrem numa nova janela com o aspecto de infográfico. Carregue em «Imprimir / Guardar em PDF» e escolha «Guardar como PDF». Use os filtros acima (região e igreja) para escolher o que sai no relatório.</p><div class="rg">';
+  h+= I ? card("#E3A81B",`Igreja ${esc(I.i)}`,"Para enviar ao director do clube: resumo, gráfico por classe e a pauta com os nomes e as notas de cada Desbravador.",
+          `<button class="btn pri" id="rIg">Relatório da igreja (PDF)</button><button class="btn sec" id="rIgX">Pauta em Excel (CSV)</button>`)
+        : card("#E3A81B","Relatório de uma igreja","Escolha a igreja no filtro <b>Igreja</b>, acima. Também pode usar o botão «PDF» de cada linha no separador «Por igreja».","");
+  if(R) h+=card("#14304F",`Região ${esc(R)}`,"Para o regional: resumo da região, situação de cada igreja e, se quiser, as pautas com nomes de todas as igrejas.",
+          `<button class="btn pri" id="rRg">Resumo da região (PDF)</button><button class="btn sec" id="rRgN">Região com pautas e nomes (PDF)</button><button class="btn sec" id="rRgX">Dados da região em Excel (CSV)</button>`);
+  else if(!REGIAO) h+=card("#14304F","Relatório de uma região","Escolha a região no filtro <b>Região</b>, acima.","");
+  if(!REGIAO) h+=card("#2E7D32","Relatório geral da Missão","Resumo de todas as regiões para a coordenação: totais, classes e situação por região.",`<button class="btn pri" id="rMs">Relatório geral (PDF)</button><button class="btn sec" id="rMsX">Todos os dados em Excel (CSV)</button>`);
+  h+=card("#7A3E9D","Lista para certificados","Aprovados agrupados por região, igreja e classe, segundo os filtros actuais.",`<button class="btn pri" id="rCt">Lista para certificados (PDF)</button>`);
+  $("tRel").innerHTML=h+"</div>";
+  const on=(id,f)=>{ const b=$(id); if(b) b.onclick=f; };
+  on("rIg",()=>relatorioIgreja(I.r,I.i)); on("rIgX",()=>csv(D.filter(x=>kClube(x)===I.k),"pauta-"+nome));
+  on("rRg",()=>relatorioRegiao(R,false)); on("rRgN",()=>relatorioRegiao(R,true)); on("rRgX",()=>csv(D.filter(x=>x.regiao===R),nome));
+  on("rMs",()=>relatorioMissao()); on("rMsX",()=>csv(D,"avaliacao-classes-missao"));
+  on("rCt",()=>relatorioCertificados(L, I?`Igreja ${I.i}`:R?`Região ${R}`:"Toda a Missão"));
 }
 function renderCert(L){
   const T=L.filter(x=>x.resultado==="Transita"); if(!T.length){ $("tCert").innerHTML='<p class="muted">Ainda não há Desbravadores aprovados com estes filtros.</p>'; return; }

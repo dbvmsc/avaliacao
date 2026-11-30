@@ -108,6 +108,16 @@ input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--gold);ou
 <main>
   <div id="cfgWarn" class="banner hidden">Falta configurar o endereço do servidor (config.js). Os dados ficam guardados neste telemóvel até lá.</div>
 
+  <!-- 0. ACESSO (depois do dia da avaliação) -->
+  <section id="vChave" class="card hidden">
+    <h2>Acesso restrito</h2>
+    <p class="muted" id="chMsg">O dia da avaliação terminou. Para transcrever as pautas em papel, escreva a palavra-passe do regional. Cada palavra-passe só dá acesso à sua região.</p>
+    <label for="chIn">Palavra-passe</label>
+    <input id="chIn" type="password" autocomplete="off" autocapitalize="none">
+    <button class="btn pri full" style="margin-top:14px" id="chOk" type="button">Entrar</button>
+    <p id="chErr" style="color:#B3312A;font-weight:700;margin:10px 0 0"></p>
+  </section>
+
   <!-- 1. SESSÃO -->
   <section id="vSess" class="card hidden">
     <h2>1. Dados da sessão</h2>
@@ -125,8 +135,8 @@ input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--gold);ou
       <div><label for="fTel">Telefone do avaliador</label><input id="fTel" type="tel" inputmode="tel" autocomplete="tel"></div>
     </div>
     <label for="fAval">Nome do avaliador</label><input id="fAval" autocomplete="name">
-    <label for="fChaveEnv">Palavra-passe do regional <span style="font-weight:400;color:var(--mut)">(só para transcrever pautas em papel depois do dia 29/11)</span></label>
-    <input id="fChaveEnv" type="password" autocomplete="off" placeholder="Deixe em branco se avaliou no dia">
+    <input id="fChaveEnv" type="hidden">
+    <p id="chQuem" class="muted hidden" style="margin:12px 0 0"></p>
         <button class="btn pri full" style="margin-top:14px" id="btnSessOk" type="button">Começar a avaliar</button>
   </section>
 
@@ -214,7 +224,7 @@ function contagem(){
   const n = Date.now(); let cls, html;
   if (n < INICIO_AVAL){ cls="cnt-teste"; html=`MODO DE TESTE · Tudo o que registar agora será eliminado às 08h30 de domingo, 29/11.<br><span class="rel">Faltam ${falta(INICIO_AVAL-n)}</span>`; }
   else if (n < FIM_DIA){ cls="cnt-real"; html=`AVALIAÇÃO OFICIAL · Tudo o que registar conta para os resultados. À meia-noite, o registo sem palavra-passe fecha.<br><span class="rel">Registo livre fecha em ${falta(FIM_DIA-n)}</span>`; }
-  else if (n < FECHO_LINK){ cls="cnt-papel"; html=`PAUTAS EM PAPEL · Só com a palavra-passe do regional (em «Dados da sessão»). O link fecha na quarta-feira, 2/12, às 23h59.<br><span class="rel">O link fecha em ${falta(FECHO_LINK-n)}</span>`; }
+  else if (n < FECHO_LINK){ cls="cnt-papel"; html=`PAUTAS EM PAPEL · Só com a palavra-passe do regional. O link fecha na quarta-feira, 2/12, às 23h59.<br><span class="rel">O link fecha em ${falta(FECHO_LINK-n)}</span>`; }
   else { cls="cnt-fechado"; html=`LINK FECHADO · O prazo terminou na quarta-feira, 2/12, às 23h59. Só a coordenação da Missão pode registar.`; }
   el.className = "contagem "+cls; el.innerHTML = html;
 }
@@ -240,7 +250,7 @@ const apiOk = typeof API_URL==="string" && !/SEU-NOME/.test(API_URL);
 const lerChaveEnv = () => { try { return localStorage.getItem("aval26-chave-env") || ""; } catch(e){ return ""; } };
 const gravarChaveEnv = v => { try { localStorage.setItem("aval26-chave-env", v); } catch(e){} const f=document.getElementById("fChaveEnv"); if (f) f.value = v; };
 let tT; function toast(t){ const e=$("toast"); e.textContent=t; e.classList.remove("hidden"); clearTimeout(tT); tT=setTimeout(()=>e.classList.add("hidden"),2800); }
-function show(v){ ["vSess","vList","vForm"].forEach(x=>$(x).classList.toggle("hidden",x!==v)); $("foot").classList.toggle("hidden",v!=="vForm"); window.scrollTo(0,0); }
+function show(v){ ["vChave","vSess","vList","vForm"].forEach(x=>$(x).classList.toggle("hidden",x!==v)); $("foot").classList.toggle("hidden",v!=="vForm"); window.scrollTo(0,0); }
 const chaveSess = s => [s.regiao,s.clube,s.data].map(x=>(x||"").trim().toLowerCase()).join("|");
 function setCor(c){ document.documentElement.style.setProperty("--cc", c || "#14304F"); }
 
@@ -290,8 +300,49 @@ function sugerirClube(forcar){
 $("fRegiao").onchange = () => { encherIgrejas($("fRegiao").value, ""); $("fClube").value=""; sugerirClube(true); };
 $("fIgreja").onchange = () => { const o=$("fIgreja").value===OUTRA; $("fIgrejaOutra").classList.toggle("hidden",!o); if(o){ $("fClube").value=""; $("fIgrejaOutra").focus(); } sugerirClube(true); };
 $("fChaveEnv").value = lerChaveEnv();
-$("fChaveEnv").addEventListener("change", e => gravarChaveEnv(e.target.value.trim()));
+
+/* ---------- acesso com palavra-passe (depois do dia da avaliação) ---------- */
+const K_ACESSO = "aval26-acesso";
+let ACESSO = ler(K_ACESSO, null);           // {chave, regiao, missao}
+const precisaChave = () => Date.now() >= FIM_DIA;
+async function validarChave(k){
+  const r = await fetch(API_URL+"/api/chave", {headers:{"X-Chave":k}});
+  const j = await r.json().catch(()=>({}));
+  if (!r.ok) { const e = new Error(j.erro || "Palavra-passe errada."); e.recusa = true; throw e; }
+  return j;
+}
+function sairAcesso(){ ACESSO=null; try{ localStorage.removeItem(K_ACESSO); }catch(e){} gravarChaveEnv(""); $("chIn").value=""; arrancar(); }
+function aplicarAcesso(){
+  const sel = $("fRegiao"), q = $("chQuem");
+  if (!ACESSO){ sel.disabled=false; q.classList.add("hidden"); return; }
+  q.classList.remove("hidden");
+  q.innerHTML = (ACESSO.missao ? "Acesso da <b>Missão</b> (todas as regiões)." : `Acesso do regional: <b>${ACESSO.regiao}</b>.`)+' <a href="#" id="chSair">Sair</a>';
+  $("chSair").onclick = e => { e.preventDefault(); sairAcesso(); };
+  if (ACESSO.missao){ sel.disabled=false; return; }
+  if (sel.value !== ACESSO.regiao){ sel.value = ACESSO.regiao; encherIgrejas(ACESSO.regiao, ""); $("fClube").value=""; sugerirClube(true); }
+  sel.disabled = true;
+}
+function arrancar(){
+  if (precisaChave() && !ACESSO){ $("chErr").textContent=""; show("vChave"); return; }
+  aplicarAcesso();
+  const daRegiao = !ACESSO || ACESSO.missao || (sess && sess.regiao===ACESSO.regiao);
+  if (sess && sess.clube && daRegiao){ renderList(); show("vList"); } else show("vSess");
+}
+$("chOk").onclick = async () => {
+  const k = $("chIn").value.trim(); $("chErr").textContent = "";
+  if (!k){ $("chErr").textContent = "Escreva a palavra-passe."; return; }
+  if (!navigator.onLine || !apiOk){ $("chErr").textContent = "Precisa de internet para validar a palavra-passe."; return; }
+  $("chOk").disabled = true;
+  try { const j = await validarChave(k); ACESSO = {chave:k, regiao:j.regiao||null, missao:!!j.missao}; gravar(K_ACESSO, ACESSO); gravarChaveEnv(k); arrancar(); }
+  catch(e){ $("chErr").textContent = e.recusa ? e.message : "Não foi possível ligar ao servidor. Tente de novo."; }
+  finally { $("chOk").disabled = false; }
+};
+$("chIn").onkeydown = e => { if (e.key==="Enter") $("chOk").click(); };
+// confirmar de novo em silêncio (palavra-passe mudada ou prazo terminado → volta a pedir)
+if (ACESSO && navigator.onLine && apiOk) validarChave(ACESSO.chave).catch(e => { if (e.recusa) sairAcesso(); });
+
 $("btnSessOk").onclick = () => {
+  if (precisaChave() && !ACESSO){ arrancar(); return; }
   const s = {regiao:$("fRegiao").value.trim(), distrito:$("fDistrito").value.trim(), igreja:igrejaEscolhida(),
     clube:$("fClube").value.trim(), data:$("fData").value, avaliador:$("fAval").value.trim(), telefone:$("fTel").value.trim()};
   const falta = [["regiao","Região"],["igreja","Igreja"],["clube","Clube"],["data","Data"],["avaliador","Nome do avaliador"]].filter(([k])=>!s[k]).map(([,l])=>l);
@@ -496,7 +547,7 @@ document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) sincron
 
 /* ---------- arranque ---------- */
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
-if (sess && sess.clube){ renderList(); show("vList"); } else show("vSess");
+arrancar();
 sincronizar();
 </script>
 </body>
