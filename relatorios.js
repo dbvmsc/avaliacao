@@ -83,7 +83,9 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 .cert h4{font-size:9.5pt;margin:8px 0 3px;color:var(--c)}
 .cert ol{margin:0;padding-left:20px;columns:2;column-gap:24px;font-size:9.3pt}
 @media print{body{background:#fff}.barra{display:none}.pag{box-shadow:none;margin:0;max-width:none;padding:0}}
-@media (max-width:700px){.kp{grid-template-columns:1fr 1fr}.cl{grid-template-columns:90px 1fr 70px}.cx2{grid-template-columns:1fr}.cert ol{columns:1}}
+h2{break-after:avoid;page-break-after:avoid}.cls .ct{break-after:avoid;page-break-after:avoid}
+@media screen and (max-width:700px){.kp{grid-template-columns:1fr 1fr}.cl{grid-template-columns:84px 1fr 54px 54px 54px;gap:8px 5px}.cl .hd{font-size:6pt;letter-spacing:0;text-transform:none}.cx2{grid-template-columns:1fr}.cert ol{columns:1}}
+@media print{.kp{grid-template-columns:repeat(4,1fr) 140px!important}.cl{grid-template-columns:110px 1fr 70px 70px 70px!important;gap:8px 10px!important}.cl .hd{font-size:7.8pt!important}.cx2{grid-template-columns:1fr 1fr!important}.cert ol{columns:2!important}}
 `;
 
 function cabecalho(t1, titulo, sub) {
