@@ -111,12 +111,14 @@ tr:nth-child(even) td{background:#FAFBFC}
       <button role="tab" aria-selected="false" data-t="cert">Lista para certificados</button>
       <button role="tab" aria-selected="false" data-t="todos">Todos os registos</button>
       <button role="tab" aria-selected="false" data-t="rel">Relatórios (PDF)</button>
+      <button role="tab" aria-selected="false" data-t="dup" id="tabDup">Duplicados</button>
     </div>
     <div class="card" id="tRegioes"></div>
     <div class="card hidden" id="tClubes"></div>
     <div class="card cert hidden" id="tCert"></div>
     <div class="card hidden" id="tTodos"></div>
     <div class="card hidden" id="tRel"></div>
+    <div class="card hidden" id="tDup"></div>
   </div>
 </main>
 
@@ -151,7 +153,7 @@ const esc=t=>String(t??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&g
 const COR=Object.fromEntries(CLASSES.map(c=>[c.nome,c.cor]));
 const ORD=CLASSES.map(c=>c.nome);
 let chave=""; try{chave=localStorage.getItem("aval26-chave")||"";}catch(e){}
-let D=[], REL=[], tab="regioes", REGIAO=null;
+let D=[], RAW=[], REL=[], DUP=[], QUASE=[], tab="regioes", REGIAO=null;
 const norm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/[^A-Z0-9]/g,"");
 const kIg=(r,i)=>norm(r)+"|"+norm(i);
 const INS=Object.fromEntries(IGREJAS.map(x=>[kIg(x.r,x.i),x]));
@@ -163,10 +165,23 @@ async function carregar(){
   const j=await r.json();
   REGIAO=j.regiao||null;
   const rows=j.registos.map(x=>({...x, extra:(()=>{try{return JSON.parse(x.dados)}catch(e){return{}}})()}));
-  D=rows.filter(x=>x.tipo==="desbravador");
+  D=rows.filter(x=>x.tipo==="desbravador"); RAW=D.slice();
+  // ---- duplicados: mesmo nome, mesma igreja e mesma classe → conta uma vez (fica o mais recente) ----
+  const kDup=x=>norm(x.regiao)+"|"+norm(x.igreja)+"|"+x.classe+"|"+norm(x.nome);
+  const gD={}; D.forEach(x=>(gD[kDup(x)]=gD[kDup(x)]||[]).push(x));
+  DUP=[]; D=Object.values(gD).map(A=>{ A.sort((a,b)=>(b.atualizado||"").localeCompare(a.atualizado||"")); if(A.length>1) DUP.push(A); return A[0]; });
+  // ---- nomes quase iguais (ex.: Vieira / Viera) na mesma igreja e classe → só para verificar ----
+  const lev=(a,b)=>{ if(Math.abs(a.length-b.length)>2) return 9; const d=[...Array(b.length+1).keys()]; for(let i=1;i<=a.length;i++){ let p=d[0]; d[0]=i; for(let j=1;j<=b.length;j++){ const t=d[j]; d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1)); p=t; } } return d[b.length]; };
+  // nome curto contido no nome completo (ex.: «Isabel Vieira» / «Isabel Gonçalves Vieira»)
+  const tk=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/[^A-Z ]/g," ").split(/\s+/).filter(w=>w&&!["DE","DA","DO","DOS","DAS","E"].includes(w));
+  const teq=(a,b)=>a===b||(Math.min(a.length,b.length)>=4&&lev(a,b)<=1)||(a.length>=4&&b.length>=4&&(a.startsWith(b)||b.startsWith(a)));
+  const contido=(X,Y)=>{ if(X.length===Y.length) return false; if(X.length>Y.length) [X,Y]=[Y,X]; if(X.length<2||!teq(X[0],Y[0])) return false; return X.slice(1).every(a=>Y.slice(1).some(b=>teq(a,b))); };
+  const gC={}; D.forEach(x=>{ const k=norm(x.regiao)+"|"+norm(x.igreja)+"|"+x.classe; (gC[k]=gC[k]||[]).push(x); });
+  QUASE=[]; Object.values(gC).forEach(A=>{ for(let i=0;i<A.length;i++) for(let j=i+1;j<A.length;j++){ const a=norm(A[i].nome), b=norm(A[j].nome); if(a.length>5 && a!==b){ const d=lev(a,b); if(d<=1 || (d<=2 && a.length>=12 && a.slice(0,4)===b.slice(0,4)) || contido(tk(A[i].nome),tk(A[j].nome))) QUASE.push([A[i],A[j]]); } } });
   // um relatório por sessão (o mais recente)
   const m={}; rows.filter(x=>x.tipo==="relatorio").forEach(x=>{ if(!m[x.id]||m[x.id].atualizado<x.atualizado) m[x.id]=x; });
   REL=Object.values(m);
+  $("tabDup").textContent="Duplicados"+(DUP.length+QUASE.length?` (${DUP.length+QUASE.length})`:"");
   $("upd").textContent="Actualizado às "+new Date().toLocaleTimeString("pt-PT",{hour:"2-digit",minute:"2-digit"});
 }
 async function entrar(){
@@ -220,8 +235,8 @@ function render(){
   $("kOk").textContent=ok; $("kPct").textContent=L.length?Math.round(ok/L.length*100)+"%":"–";
   $("porClasse").innerHTML=ORD.map((c,i)=>{ const A=L.filter(x=>x.classe===c), o=A.filter(x=>x.resultado==="Transita").length, p=A.length?Math.round(o/A.length*100):0, ni=IGR.reduce((s,x)=>s+x.n[i],0);
     return `<div class="cl${c==="Guia"?" guia":""}" style="--c:${c==="Guia"?"#E8B33C":COR[c]}"><div class="n">${c}</div><div class="v">${o}/${A.length}</div><div class="p">${A.length?p+"% transitam":"sem dados"} · ${ni} inscritos</div><div class="bar"><i style="width:${p}%"></i></div></div>`; }).join("");
-  $("tRegioes").classList.toggle("hidden",tab!=="regioes"); $("tClubes").classList.toggle("hidden",tab!=="clubes"); $("tCert").classList.toggle("hidden",tab!=="cert"); $("tTodos").classList.toggle("hidden",tab!=="todos"); $("tRel").classList.toggle("hidden",tab!=="rel");
-  if(tab==="regioes") renderRegioes(L,rel); else if(tab==="clubes") renderClubes(L,rel); else if(tab==="cert") renderCert(L); else if(tab==="rel") renderRel(L); else renderTodos(L);
+  $("tRegioes").classList.toggle("hidden",tab!=="regioes"); $("tClubes").classList.toggle("hidden",tab!=="clubes"); $("tCert").classList.toggle("hidden",tab!=="cert"); $("tTodos").classList.toggle("hidden",tab!=="todos"); $("tRel").classList.toggle("hidden",tab!=="rel"); $("tDup").classList.toggle("hidden",tab!=="dup");
+  if(tab==="regioes") renderRegioes(L,rel); else if(tab==="clubes") renderClubes(L,rel); else if(tab==="cert") renderCert(L); else if(tab==="rel") renderRel(L); else if(tab==="dup") renderDup(); else renderTodos(L);
 }
 function estadoIg(k,L,relK){ return relK.has(k)?"Fechado":(L.some(x=>kClube(x)===k)?"Em curso":"Sem dados"); }
 function renderRegioes(L,rel){
@@ -258,6 +273,33 @@ function renderClubes(L,rel){
      <td><span class="pill ${pill[o.est]}">${o.est}</span>${o.rel&&o.rel.extra.obs?`<div class="muted">${esc(o.rel.extra.obs)}</div>`:""}</td><td>${Object.entries(o.av||{}).map(([n,a])=>`<div>${esc(n)} <span class="muted">(${a.n})</span></div><div class="muted">${esc(a.tel||"")}</div>`).join("")}</td><td class="noprint">${t[0]?`<button class="btn sec mini" data-rr="${esc(o.regiao)}" data-ri="${esc(o.igreja)}">PDF</button>`:""}</td></tr>`; }).join("")+`</table></div><p class="muted">Cada célula: transitam / avaliados / inscritos. "Sem dados" = igreja com inscritos de quem ainda não chegou nada.</p>`;
 }
 $("tClubes").addEventListener("click",e=>{ const b=e.target.closest("[data-rr]"); if(b) relatorioIgreja(b.dataset.rr,b.dataset.ri); });
+// exportação para auditoria: TODOS os registos (incluindo repetidos), com horas e origem
+function csvAuditoria(){
+  const hora=v=>v?new Date(v).toLocaleString("pt-PT",{timeZone:"Africa/Luanda",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}):"";
+  const H=["ID","Região","Distrito","Igreja","Clube","Data","Classe","Nome","Grupo 1 (/90)","Grupo 2 (/10)","Total","Resultado","Avaliador","Telefone","Origem","Gravado no telemóvel (hora de Angola)","Recebido no servidor (hora de Angola)","Observações"];
+  const q=v=>{v=v==null?"":String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  const R=$("fReg").value, L=RAW.filter(x=>!R||x.regiao===R).sort((a,b)=>(a.regiao||"").localeCompare(b.regiao||"","pt")||(a.igreja||"").localeCompare(b.igreja||"","pt")||(a.nome||"").localeCompare(b.nome||"","pt"));
+  const rows=L.map(x=>[x.id,x.regiao,x.distrito,x.igreja,x.clube,(x.data||"").split("-").reverse().join("/"),x.classe,x.nome,fmt(x.g1),fmt(x.g2),fmt(x.total),x.resultado,x.avaliador,x.telefone,(x.extra&&x.extra.origem)||"",hora(x.atualizado),hora(x.recebido),x.extra&&x.extra.obs].map(q).join(";"));
+  const blob=new Blob(["\ufeff"+[H.join(";"),...rows].join("\r\n")],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="auditoria-registos-"+new Date().toISOString().slice(0,10)+".csv"; a.click();
+}
+function renderDup(){
+  const R=$("fReg").value, IGK=$("fIg").value, ok=x=>(!R||x.regiao===R)&&(!IGK||kClube(x)===IGK);
+  const G=DUP.filter(A=>ok(A[0])), Q=QUASE.filter(p=>ok(p[0]));
+  const linha=(x,tag)=>`<tr><td>${esc(x.igreja)}<div class="muted">${esc(x.regiao)}</div></td><td><span class="dotc" style="--c:${COR[x.classe]}"></span>${x.classe}</td><td><b>${esc(x.nome)}</b></td><td>${fmt(x.total)}</td><td>${esc(x.avaliador||"")}<div class="muted">${esc((x.extra&&x.extra.origem)||"")}</div></td><td>${new Date(x.atualizado).toLocaleString("pt-PT",{dateStyle:"short",timeStyle:"short"})}</td><td>${tag}</td></tr>`;
+  const cab='<tr><th>Igreja</th><th>Classe</th><th>Nome</th><th>Total</th><th>Avaliador / origem</th><th>Registado</th><th></th></tr>';
+  let h=`<p style="margin-top:0"><button class="btn pri" id="btnAud">Exportar auditoria (CSV com horas, incluindo repetidos)</button></p><p class="muted" style="margin-top:0">Quando o mesmo Desbravador foi registado mais de uma vez (mesmo nome, igreja e classe), o painel e os relatórios contam-no <b>uma só vez</b> e usam o registo <b>mais recente</b>. Confira abaixo se a nota que ficou é a certa.</p>`;
+  h+=`<h3 style="margin:14px 0 6px">Registos repetidos (${G.length})</h3>`;
+  h+= G.length ? `<div class="tw"><table>${cab}${G.map(A=>A.map((x,i)=>linha(x,i?'<span class="pill p-ba">Ignorado</span>':'<span class="pill p-ok">Conta</span>')).join("")+'<tr><td colspan="7" style="padding:2px;background:var(--bg)"></td></tr>').join("")}</table></div>` : '<p class="muted">Não há registos repetidos.</p>';
+  h+=`<h3 style="margin:18px 0 6px">Nomes quase iguais – verificar (${Q.length})</h3><p class="muted" style="margin-top:0">Podem ser a mesma pessoa escrita de forma diferente (ex.: «Vieira» e «Viera») ou o nome curto e o nome completo (ex.: «Isabel Vieira» e «Isabel Gonçalves Vieira»). Estes <b>não</b> são juntados automaticamente: confirme com o clube e, se for a mesma pessoa, apague um deles no formulário ou na base de dados.</p>`;
+  h+= Q.length ? `<div class="tw"><table>${cab}${Q.map(p=>p.map(x=>linha(x,'<span class="pill p-mid">Verificar</span>')).join("")+'<tr><td colspan="7" style="padding:2px;background:var(--bg)"></td></tr>').join("")}</table></div>` : '<p class="muted">Nada a verificar.</p>';
+  if(!REGIAO && G.length){
+    const ids=G.flatMap(A=>A.slice(1).map(x=>"'"+String(x.id).replace(/'/g,"''")+"'"));
+    h+=`<h3 style="margin:18px 0 6px">Limpeza definitiva (opcional)</h3><p class="muted" style="margin-top:0">Para retirar os repetidos da base de dados, copie este comando e corra-o na consola D1 da Cloudflare. Os registos não são apagados: ficam marcados como apagados.</p>
+      <textarea readonly style="width:100%;min-height:90px;font:12px monospace">UPDATE registos SET apagado = 1 WHERE id IN (${ids.join(", ")});</textarea>`;
+  }
+  $("tDup").innerHTML=h; $("btnAud").onclick=csvAuditoria;
+}
 function renderRel(L){
   const R=$("fReg").value, I=igSel(), nome=(I?I.i:R?"regiao-"+R:"missao").toLowerCase().replace(/[^a-z0-9]+/g,"-");
   const card=(c,t,p,b)=>`<div class="rc" style="--c:${c}"><h3>${t}</h3><p class="muted">${p}</p>${b}</div>`;

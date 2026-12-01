@@ -468,6 +468,10 @@ $("btnGuardar").onclick = () => {
   if (!ed.classe){ toast("Escolha a classe."); return; }
   const x = calc(ed);
   if (!x.completo){ toast("Escolha 6 itens no Grupo 1 e dê nota a todos."); return; }
+  const nN = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const igual = recs.find(r => r.tipo==="desbravador" && !r.apagado && r.id!==ed.id && r.classe===ed.classe && nN(r.nome)===nN(ed.nome)
+                 && r.sessao && nN(r.sessao.igreja)===nN(sess.igreja));
+  if (igual && !confirm(`Já existe uma avaliação de «${igual.nome}» (${igual.classe}) nesta igreja, com ${igual.total} pontos.\n\nSe for o mesmo Desbravador, carregue em Cancelar e abra o registo que já existe para o corrigir.\n\nGuardar mesmo assim?`)) return;
   Object.assign(ed, {g1pts:x.g1, g2pts:x.g2, total:x.total, resultado:resultado(ed), sessao:{...sess}, sessaoId:chaveSess(sess),
     atualizado:new Date().toISOString(), enviado:false, apagado:false});
   const i = recs.findIndex(r=>r.id===ed.id); if (i>=0) recs[i]=ed; else recs.push(ed);

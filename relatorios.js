@@ -25,7 +25,7 @@ function donut(p) {
 
 const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-@page{size:A4;margin:11mm 11mm 13mm}
+@page{size:A4;margin:0}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;background:#E9EDF2;font:10.5pt/1.4 Inter,system-ui,"Segoe UI",Arial,sans-serif;color:#1B2430}
 .barra{position:sticky;top:0;z-index:5;background:#14304F;color:#fff;padding:10px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
@@ -82,7 +82,8 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 .cert h3{font-size:10.5pt;color:#14304F;margin:14px 0 4px;border-bottom:2px solid #E3A81B;padding-bottom:3px}
 .cert h4{font-size:9.5pt;margin:8px 0 3px;color:var(--c)}
 .cert ol{margin:0;padding-left:20px;columns:2;column-gap:24px;font-size:9.3pt}
-@media print{body{background:#fff}.barra{display:none}.pag{box-shadow:none;margin:0;max-width:none;padding:0}}
+.pt{width:100%;border-collapse:collapse}.pt>thead td,.pt>tfoot td,.pt>tbody>tr>td{padding:0;border:0}.pt .sp{height:0}
+@media print{body{background:#fff}.barra{display:none}.pag{box-shadow:none;margin:0;max-width:none;padding:0 11mm}.pt .sp{height:11mm}}
 h2{break-after:avoid;page-break-after:avoid}.cls .ct{break-after:avoid;page-break-after:avoid}
 @media screen and (max-width:700px){.kp{grid-template-columns:1fr 1fr}.cl{grid-template-columns:84px 1fr 54px 54px 54px;gap:8px 5px}.cl .hd{font-size:6pt;letter-spacing:0;text-transform:none}.cx2{grid-template-columns:1fr}.cert ol{columns:1}}
 @media print{.kp{grid-template-columns:repeat(4,1fr) 140px!important}.cl{grid-template-columns:110px 1fr 70px 70px 70px!important;gap:8px 10px!important}.cl .hd{font-size:7.8pt!important}.cx2{grid-template-columns:1fr 1fr!important}.cert ol{columns:2!important}}
@@ -139,7 +140,7 @@ function abrir(titulo, corpo) {
   w.document.open();
   w.document.write(`<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titulo)}</title><style>${CSS}</style></head><body>
     <div class="barra"><button onclick="print()">Imprimir / Guardar em PDF</button><span>No destino da impressão, escolha «Guardar como PDF». Depois pode enviar o ficheiro por WhatsApp ou e-mail.</span></div>
-    <div class="pag">${corpo}</div></body></html>`);
+    <div class="pag"><table class="pt"><thead><tr><td><div class="sp"></div></td></tr></thead><tbody><tr><td>${corpo}</td></tr></tbody><tfoot><tr><td><div class="sp"></div></td></tr></tfoot></table></div></body></html>`);
   w.document.close();
 }
 const avaliadores = L => { const m = {}; L.forEach(x => { const k = (x.avaliador || "—").trim(); m[k] = m[k] || { n: 0, tel: x.telefone }; m[k].n++; }); return m; };
